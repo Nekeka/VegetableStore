@@ -2,9 +2,10 @@ using VegetableStore.Models;
 
 namespace VegetableStore.Data;
 
-public class InMemoryVegetableRepository
+public class InMemoryVegetableRepository : IVegetableRepository
 {
     private int _nextId = 6;
+    private readonly object _lock = new();
 
     private readonly List<VegetableModel> _vegetables = new()
     {
@@ -22,30 +23,40 @@ public class InMemoryVegetableRepository
 
     public VegetableModel? GetById(int id)
     {
+        
         return _vegetables.FirstOrDefault(v => v.Id == id);
     }
 
     public VegetableModel Add(string name, string type, decimal price)
     {
-        var vegetable = new VegetableModel(_nextId++, name, type, price);
-        _vegetables.Add(vegetable);
-        return vegetable;
+        lock (_lock)
+        {
+            var vegetable = new VegetableModel(_nextId++, name, type, price);
+            _vegetables.Add(vegetable);
+            return vegetable;
+        }
     }
 
     public bool Update(int id, string name, string type, decimal price)
     {
-        var vegetable = GetById(id);
-        if (vegetable is null)
-            return false;
+        lock (_lock)
+        {
+            var vegetable = GetById(id);
+            if (vegetable is null)
+                return false;
 
-        vegetable.Name = name;
-        vegetable.Type = type;
-        vegetable.Price = price;
-        return true;
+            vegetable.Name = name;
+            vegetable.Type = type;
+            vegetable.Price = price;
+            return true;
+        }
     }
 
     public bool Delete(int id)
     {
-        return _vegetables.RemoveAll(v => v.Id == id) > 0;
+        lock (_lock)
+        {
+            return _vegetables.RemoveAll(v => v.Id == id) > 0;
+        }
     }
 }

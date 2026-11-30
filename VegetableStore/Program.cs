@@ -1,59 +1,84 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 using VegetableStore.Data;
+using VegetableStore.Models;
 using VegetableStore.Rendering;
+using VegetableStore.Validation;
 
 namespace VegetableStore;
 
 public class  Program
 {
     // 2.1
-    private static readonly InMemoryVegetableRepository Repository = new();
 
     public static void Main(string[] args)
     {
+        
+        
+        
         var builder = WebApplication.CreateBuilder(args);
 
-        
+        builder.Services.AddAntiforgery();
         // 2.2
-        builder.Services.AddSingleton<PageRenderer>();
-
+        builder.Services.AddSingleton<PageRenderer>(); // singleton 1 об'єкт на всю програму 
+        builder.Services.AddSingleton<IVegetableRepository, InMemoryVegetableRepository>(); // зареєстрували DI
+        
         // 2.4
 
         var app = builder.Build();
 
         // працюємо
         app.UseStaticFiles();
+        app.UseAntiforgery();
 
         
 
         app.MapGet("/", Index);                                                        
-        app.MapPost("/vegetables", AddVegetable).DisableAntiforgery();                
+        app.MapPost("/vegetables", AddVegetable);                
         app.MapGet("/vegetables/{id:int}/edit", EditForm);                             // update форма
-        app.MapPost("/vegetables/{id:int}/edit", UpdateVegetable).DisableAntiforgery(); //update збереження
+        app.MapPost("/vegetables/{id:int}/edit", UpdateVegetable); //update збереження
         app.MapPost("/vegetables/{id:int}/delete", DeleteVegetable);                   //delete
 
         app.Run();
     }
 
-    
-    private static IResult Index(PageRenderer pages)
+    private static string AntiForgeryToken(IAntiforgery antiforgery, HttpContext httpContext)
     {
-        return pages.Index(Repository.GetAll());
+        var tokens = antiforgery.GetAndStoreTokens(httpContext);
+        return $"""<input type = "hidden" name = "{tokens.FormFieldName}" values = "{tokens.RequestToken}>" """;
+    }
+        
+    private static IResult Index(PageRenderer pages, IVegetableRepository Repository, IAntiforgery antiforgery, HttpContext httpContext)
+    {
+        return pages.Index(Repository.GetAll(), antiforgeryField: AntiForgeryToken(antiforgery, httpContext));
     }
 
 
     private static IResult AddVegetable(
         [FromForm] string name,
         [FromForm] string type,
-        [FromForm] decimal price)
+        [FromForm] decimal price,
+        IVegetableRepository Repository,
+        PageRenderer pages)
     {
         //2.3
-        Repository.Add(name, type, price);
+        var errors = VegetableValidator.Validate(name, type, price);
+        if (errors.Count > 0)
+        {
+            return pages.Index(
+                Repository.GetAll(),
+                errors: errors,
+                name: name,
+                type: type,
+                price: price,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+        Repository.Add(name.Trim(), type.Trim(), price);
         return Results.Redirect("/");
     }
 
 
-    private static IResult EditForm(int id, PageRenderer pages)
+    private static IResult EditForm(int id, PageRenderer pages, IVegetableRepository Repository)
     {
         var vegetable = Repository.GetById(id);
         if (vegetable is null)
@@ -68,17 +93,31 @@ public class  Program
         [FromForm] string name,
         [FromForm] string type,
         [FromForm] decimal price,
-        PageRenderer pages)
+        PageRenderer pages,
+        IVegetableRepository Repository)
     {
         // 2.3
-        if (!Repository.Update(id, name, type, price))
+        if (Repository.GetById(id) is null)
+            return pages.NotFound($"Овоч з id={id} не знайдено");
+
+        var errors = VegetableValidator.Validate(name, type, price);
+        if (errors.Count > 0)
+        {
+            var entered = new VegetableModel(id, name, type, price);
+            return pages.Edit(
+                entered,
+                errors: errors,
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!Repository.Update(id, name.Trim(), type.Trim(), price))
             return pages.NotFound($"Овоч з id={id} не знайдено");
 
         return Results.Redirect("/");
     }
 
 
-    private static IResult DeleteVegetable(int id, PageRenderer pages)
+    private static IResult DeleteVegetable(int id, PageRenderer pages,IVegetableRepository Repository)
     {
         if (!Repository.Delete(id))
             return pages.NotFound($"Овоч з id={id} не знайдено");
