@@ -45,7 +45,7 @@ public class  Program
     private static string AntiForgeryToken(IAntiforgery antiforgery, HttpContext httpContext)
     {
         var tokens = antiforgery.GetAndStoreTokens(httpContext);
-        return $"""<input type = "hidden" name = "{tokens.FormFieldName}" values = "{tokens.RequestToken}>" """;
+        return $"""<input type = "hidden" name = "{tokens.FormFieldName}" value = "{tokens.RequestToken}">""";
     }
         
     private static IResult Index(PageRenderer pages, IVegetableRepository Repository, IAntiforgery antiforgery, HttpContext httpContext)
@@ -59,7 +59,9 @@ public class  Program
         [FromForm] string type,
         [FromForm] decimal price,
         IVegetableRepository Repository,
-        PageRenderer pages)
+        PageRenderer pages,
+        IAntiforgery antiforgery,
+        HttpContext context)
     {
         //2.3
         var errors = VegetableValidator.Validate(name, type, price);
@@ -71,6 +73,7 @@ public class  Program
                 name: name,
                 type: type,
                 price: price,
+                antiforgeryField:AntiForgeryToken(antiforgery, context),
                 statusCode: StatusCodes.Status400BadRequest);
         }
         Repository.Add(name.Trim(), type.Trim(), price);
@@ -78,13 +81,18 @@ public class  Program
     }
 
 
-    private static IResult EditForm(int id, PageRenderer pages, IVegetableRepository Repository)
+    private static IResult EditForm(
+        int id,
+        IVegetableRepository repository,
+        PageRenderer pages,
+        IAntiforgery antiforgery,
+        HttpContext context)
     {
-        var vegetable = Repository.GetById(id);
+        var vegetable = repository.GetById(id);
         if (vegetable is null)
             return pages.NotFound($"Овоч з id={id} не знайдено");
 
-        return pages.Edit(vegetable);
+        return pages.Edit(vegetable, antiforgeryField: AntiForgeryToken(antiforgery, context));
     }
 
 
@@ -94,6 +102,8 @@ public class  Program
         [FromForm] string type,
         [FromForm] decimal price,
         PageRenderer pages,
+        HttpContext context,
+        IAntiforgery antiforgery,
         IVegetableRepository Repository)
     {
         // 2.3
@@ -107,7 +117,7 @@ public class  Program
             return pages.Edit(
                 entered,
                 errors: errors,
-                statusCode: StatusCodes.Status400BadRequest);
+                statusCode: StatusCodes.Status400BadRequest,antiforgeryField:AntiForgeryToken(antiforgery, context));
         }
 
         if (!Repository.Update(id, name.Trim(), type.Trim(), price))
@@ -117,9 +127,27 @@ public class  Program
     }
 
 
-    private static IResult DeleteVegetable(int id, PageRenderer pages,IVegetableRepository Repository)
+    // private static IResult DeleteVegetable(int id, PageRenderer pages,IVegetableRepository Repository)
+    // {
+    //     if (!Repository.Delete(id))
+    //         return pages.NotFound($"Овоч з id={id} не знайдено");
+    //
+    //     return Results.Redirect("/");
+    // }
+    
+    private static async Task<IResult> DeleteVegetable(
+        int id,
+        IVegetableRepository repository,
+        PageRenderer pages,
+        IAntiforgery antiforgery,
+        HttpContext context)
     {
-        if (!Repository.Delete(id))
+        // У Delete немає [FromForm]-параметрів, тому ASP.NET автоматично
+        // токен НЕ перевіряє. Робимо це самі:
+        if (!await antiforgery.IsRequestValidAsync(context))
+            return Results.BadRequest("Недійсний antiforgery-токен");
+
+        if (!repository.Delete(id))
             return pages.NotFound($"Овоч з id={id} не знайдено");
 
         return Results.Redirect("/");

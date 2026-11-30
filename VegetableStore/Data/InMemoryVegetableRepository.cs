@@ -18,13 +18,14 @@ public class InMemoryVegetableRepository : IVegetableRepository
 
     public IReadOnlyList<VegetableModel> GetAll()
     {
-        return _vegetables.ToList();
+        lock (_lock)
+            return _vegetables.ToList();
     }
 
     public VegetableModel? GetById(int id)
     {
-        
-        return _vegetables.FirstOrDefault(v => v.Id == id);
+        lock (_lock)
+            return _vegetables.FirstOrDefault(v => v.Id == id);
     }
 
     public VegetableModel Add(string name, string type, decimal price)
