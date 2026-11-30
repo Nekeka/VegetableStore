@@ -117,7 +117,8 @@ public class  Program
             return pages.Edit(
                 entered,
                 errors: errors,
-                statusCode: StatusCodes.Status400BadRequest,antiforgeryField:AntiForgeryToken(antiforgery, context));
+                statusCode: StatusCodes.Status400BadRequest,
+                antiforgeryField:AntiForgeryToken(antiforgery, context));
         }
 
         if (!Repository.Update(id, name.Trim(), type.Trim(), price))
@@ -125,15 +126,7 @@ public class  Program
 
         return Results.Redirect("/");
     }
-
-
-    // private static IResult DeleteVegetable(int id, PageRenderer pages,IVegetableRepository Repository)
-    // {
-    //     if (!Repository.Delete(id))
-    //         return pages.NotFound($"Овоч з id={id} не знайдено");
-    //
-    //     return Results.Redirect("/");
-    // }
+    
     
     private static async Task<IResult> DeleteVegetable(
         int id,
@@ -146,10 +139,10 @@ public class  Program
         // токен НЕ перевіряє. Робимо це самі:
         if (!await antiforgery.IsRequestValidAsync(context))
             return Results.BadRequest("Недійсний antiforgery-токен");
-
+    
         if (!repository.Delete(id))
             return pages.NotFound($"Овоч з id={id} не знайдено");
-
+    
         return Results.Redirect("/");
     }
 }
