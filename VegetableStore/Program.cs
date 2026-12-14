@@ -1,9 +1,12 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
+
 using VegetableStore.Data;
 using VegetableStore.Models;
 using VegetableStore.Rendering;
 using VegetableStore.Validation;
+using Microsoft.EntityFrameworkCore;  
+
 
 namespace VegetableStore;
 
@@ -22,6 +25,7 @@ public class  Program
         // 2.2
         builder.Services.AddSingleton<PageRenderer>(); // singleton 1 об'єкт на всю програму 
         builder.Services.AddSingleton<IVegetableRepository, InMemoryVegetableRepository>(); // зареєстрували DI
+        builder.Services.AddDbContext<AppDbContext>(options =>options.UseSqlite());
         
         // 2.4
 
