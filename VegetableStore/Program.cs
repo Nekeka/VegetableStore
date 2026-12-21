@@ -1,32 +1,30 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 using VegetableStore.Data;
 using VegetableStore.Models;
 using VegetableStore.Rendering;
 using VegetableStore.Validation;
-using Microsoft.EntityFrameworkCore;  
 
 
 namespace VegetableStore;
 
-public class  Program
+public class Program
 {
     // 2.1
 
     public static void Main(string[] args)
     {
-        
-        
-        
         var builder = WebApplication.CreateBuilder(args);
 
         builder.Services.AddAntiforgery();
         // 2.2
-        builder.Services.AddSingleton<PageRenderer>(); // singleton 1 об'єкт на всю програму 
-        builder.Services.AddSingleton<IVegetableRepository, InMemoryVegetableRepository>(); // зареєстрували DI
-        builder.Services.AddDbContext<AppDbContext>(options =>options.UseSqlite());
-        
+        builder.Services.AddSingleton<PageRenderer>(); // singleton 1 об'єкт на всю програму
+        builder.Services.AddScoped<IVegetableRepository, EfVegetableRepository>(); // зареєстрували DI
+        builder.Services.AddDbContext<AppDbContext>(options =>
+            options.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+
         // 2.4
 
         var app = builder.Build();
@@ -35,34 +33,43 @@ public class  Program
         app.UseStaticFiles();
         app.UseAntiforgery();
 
-        
-
-        app.MapGet("/", Index);                                                        
-        app.MapPost("/vegetables", AddVegetable);                
+        app.MapGet("/", Index);
+        app.MapPost("/vegetables", AddVegetable);
         app.MapGet("/vegetables/{id:int}/edit", EditForm);                             // update форма
-        app.MapPost("/vegetables/{id:int}/edit", UpdateVegetable); //update збереження
-        app.MapPost("/vegetables/{id:int}/delete", DeleteVegetable);                   //delete
+        app.MapPost("/vegetables/{id:int}/edit", UpdateVegetable);                     // update збереження
+        app.MapPost("/vegetables/{id:int}/delete", DeleteVegetable);                   // delete
 
         app.Run();
+
+
+        // Task - (void) Обіцянка, що робота колись завершиться
+        // Task<T> -- робота завершиться, але точно буде результат <T>
+        // await -- відпускаю потік, поки обіцянка не виконується, і дай мені результат <T>
+        // async ПОЗНАЧКА на методі, що всередині є await, без цього await не можна писати
     }
 
     private static string AntiForgeryToken(IAntiforgery antiforgery, HttpContext httpContext)
     {
         var tokens = antiforgery.GetAndStoreTokens(httpContext);
-        return $"""<input type = "hidden" name = "{tokens.FormFieldName}" value = "{tokens.RequestToken}">""";
+        return $"""<input type="hidden" name="{tokens.FormFieldName}" value="{tokens.RequestToken}">""";
     }
-        
-    private static IResult Index(PageRenderer pages, IVegetableRepository Repository, IAntiforgery antiforgery, HttpContext httpContext)
+
+    private static async Task<IResult> Index(
+        PageRenderer pages,
+        IVegetableRepository repository,
+        IAntiforgery antiforgery,
+        HttpContext context)
     {
-        return pages.Index(Repository.GetAll(), antiforgeryField: AntiForgeryToken(antiforgery, httpContext));
+        var vegetables = await repository.GetAllAsync();
+        return pages.Index(vegetables, antiforgeryField: AntiForgeryToken(antiforgery, context));
     }
 
 
-    private static IResult AddVegetable(
+    private static async Task<IResult> AddVegetable(
         [FromForm] string name,
         [FromForm] string type,
         [FromForm] decimal price,
-        IVegetableRepository Repository,
+        IVegetableRepository repository,
         PageRenderer pages,
         IAntiforgery antiforgery,
         HttpContext context)
@@ -72,27 +79,28 @@ public class  Program
         if (errors.Count > 0)
         {
             return pages.Index(
-                Repository.GetAll(),
+                await repository.GetAllAsync(),
                 errors: errors,
                 name: name,
                 type: type,
                 price: price,
-                antiforgeryField:AntiForgeryToken(antiforgery, context),
+                antiforgeryField: AntiForgeryToken(antiforgery, context),
                 statusCode: StatusCodes.Status400BadRequest);
         }
-        Repository.Add(name.Trim(), type.Trim(), price);
+
+        await repository.AddAsync(name.Trim(), type.Trim(), price);
         return Results.Redirect("/");
     }
 
 
-    private static IResult EditForm(
+    private static async Task<IResult> EditForm(
         int id,
         IVegetableRepository repository,
         PageRenderer pages,
         IAntiforgery antiforgery,
         HttpContext context)
     {
-        var vegetable = repository.GetById(id);
+        var vegetable = await repository.GetByIdAsync(id);
         if (vegetable is null)
             return pages.NotFound($"Овоч з id={id} не знайдено");
 
@@ -100,7 +108,7 @@ public class  Program
     }
 
 
-    private static IResult UpdateVegetable(
+    private static async Task<IResult> UpdateVegetable(
         int id,
         [FromForm] string name,
         [FromForm] string type,
@@ -108,10 +116,11 @@ public class  Program
         PageRenderer pages,
         HttpContext context,
         IAntiforgery antiforgery,
-        IVegetableRepository Repository)
+        IVegetableRepository repository)
     {
         // 2.3
-        if (Repository.GetById(id) is null)
+        // await обов'язковий: без нього порівнюємо з null сам Task, а він ніколи не null
+        if (await repository.GetByIdAsync(id) is null)
             return pages.NotFound($"Овоч з id={id} не знайдено");
 
         var errors = VegetableValidator.Validate(name, type, price);
@@ -122,16 +131,16 @@ public class  Program
                 entered,
                 errors: errors,
                 statusCode: StatusCodes.Status400BadRequest,
-                antiforgeryField:AntiForgeryToken(antiforgery, context));
+                antiforgeryField: AntiForgeryToken(antiforgery, context));
         }
 
-        if (!Repository.Update(id, name.Trim(), type.Trim(), price))
+        if (!await repository.UpdateAsync(id, name.Trim(), type.Trim(), price))
             return pages.NotFound($"Овоч з id={id} не знайдено");
 
         return Results.Redirect("/");
     }
-    
-    
+
+
     private static async Task<IResult> DeleteVegetable(
         int id,
         IVegetableRepository repository,
@@ -143,10 +152,10 @@ public class  Program
         // токен НЕ перевіряє. Робимо це самі:
         if (!await antiforgery.IsRequestValidAsync(context))
             return Results.BadRequest("Недійсний antiforgery-токен");
-    
-        if (!repository.Delete(id))
+
+        if (!await repository.DeleteAsync(id))
             return pages.NotFound($"Овоч з id={id} не знайдено");
-    
+
         return Results.Redirect("/");
     }
 }

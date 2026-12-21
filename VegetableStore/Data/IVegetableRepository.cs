@@ -3,9 +3,9 @@ namespace VegetableStore.Data;
 
 public interface IVegetableRepository
 {
-    IReadOnlyList<VegetableModel> GetAll();
-    VegetableModel? GetById(int id);
-    VegetableModel Add(string name, string type, decimal price);
-    bool Update(int id, string name, string type, decimal price);
-    bool Delete(int id);
+    Task<IReadOnlyList<VegetableModel>> GetAllAsync();
+    Task<VegetableModel?> GetByIdAsync(int id);
+    Task<VegetableModel> AddAsync(string name, string type, decimal price);
+    Task<bool> UpdateAsync(int id, string name, string type, decimal price);
+    Task<bool> DeleteAsync(int id);
 }

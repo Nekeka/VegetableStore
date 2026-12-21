@@ -481,3 +481,10 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+# Tests
+DiDemo/
+
+# SQLite
+*.db
+*.db-shm
+*.db-wal

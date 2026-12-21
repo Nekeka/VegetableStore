@@ -20,10 +20,19 @@ public class AppDbContext  : DbContext
         var vegetable = modelBuilder.Entity<VegetableModel>();
 
         // валідацію даних
-        vegetable.Property(v => v.Name).IsRequired();
-        
-        // 
+        vegetable.Property(v => v.Name)
+            .IsRequired()
+            .HasMaxLength(VegetableValidator.MaxNameLength);
 
-        vegetable.HasData(new VegetableModel(1, "Cucumber", "Vegetable", 3.5m));
+        vegetable.Property(v => v.Type)
+            .IsRequired()
+            .HasMaxLength(VegetableValidator.MaxTypeLength);
+
+        vegetable.HasData(
+            new VegetableModel(1, "Cucumber", "Vegetable", 3.5m),
+            new VegetableModel(2, "Carrot",   "Crop",      2.50m),
+            new VegetableModel(3, "Potato",   "Vegetable", 1.50m),
+            new VegetableModel(4, "Pumpkin",  "Vegetable", 8m),
+            new VegetableModel(5, "Pea",      "Beans",     1m));
     }
 }

@@ -2,6 +2,10 @@ using VegetableStore.Models;
 
 namespace VegetableStore.Data;
 
+/// <summary>
+/// Сховище в пам'яті. Чекати тут нічого (немає диска чи мережі),
+/// тому методи не async: результат одразу загортаємо в готовий Task.
+/// </summary>
 public class InMemoryVegetableRepository : IVegetableRepository
 {
     private int _nextId = 6;
@@ -16,48 +20,59 @@ public class InMemoryVegetableRepository : IVegetableRepository
         new(5, "Pea",      "Beans",     1m)
     };
 
-    public IReadOnlyList<VegetableModel> GetAll()
+    public Task<IReadOnlyList<VegetableModel>> GetAllAsync()
     {
         lock (_lock)
-            return _vegetables.ToList();
+        {
+            // <IReadOnlyList<...>> вказуємо явно, інакше вийде Task<List<...>>
+            return Task.FromResult<IReadOnlyList<VegetableModel>>(_vegetables.ToList());
+        }
     }
 
-    public VegetableModel? GetById(int id)
+    public Task<VegetableModel?> GetByIdAsync(int id)
     {
         lock (_lock)
-            return _vegetables.FirstOrDefault(v => v.Id == id);
+        {
+            return Task.FromResult(FindById(id));
+        }
     }
 
-    public VegetableModel Add(string name, string type, decimal price)
+    public Task<VegetableModel> AddAsync(string name, string type, decimal price)
     {
         lock (_lock)
         {
             var vegetable = new VegetableModel(_nextId++, name, type, price);
             _vegetables.Add(vegetable);
-            return vegetable;
+            return Task.FromResult(vegetable);
         }
     }
 
-    public bool Update(int id, string name, string type, decimal price)
+    public Task<bool> UpdateAsync(int id, string name, string type, decimal price)
     {
         lock (_lock)
         {
-            var vegetable = GetById(id);
+            var vegetable = FindById(id);
             if (vegetable is null)
-                return false;
+                return Task.FromResult(false);
 
             vegetable.Name = name;
             vegetable.Type = type;
             vegetable.Price = price;
-            return true;
+            return Task.FromResult(true);
         }
     }
 
-    public bool Delete(int id)
+    public Task<bool> DeleteAsync(int id)
     {
         lock (_lock)
         {
-            return _vegetables.RemoveAll(v => v.Id == id) > 0;
+            return Task.FromResult(_vegetables.RemoveAll(v => v.Id == id) > 0);
         }
+    }
+
+    // Синхронний помічник: викликається вже всередині lock
+    private VegetableModel? FindById(int id)
+    {
+        return _vegetables.FirstOrDefault(v => v.Id == id);
     }
 }
